@@ -48,27 +48,36 @@ export default function Board() {
     }
 
     if (targetColumn && activeTaskData.status !== targetColumn) {
-      moveTask(active.id, targetColumn);
+      moveTask(active.id, targetColumn, { persist: false });
     }
   };
 
   const handleDragEnd = (event) => {
     const { active, over } = event;
+    const draggedOrigin = activeTask;
     setActiveTask(null);
-    if (!over || columns.includes(over.id)) return;
+    if (!over) return;
 
     const activeTaskData = tasks.find((t) => t.id === active.id);
-    const overTaskData = tasks.find((t) => t.id === over.id);
+    if (!activeTaskData) return;
 
-    if (activeTaskData && overTaskData && activeTaskData.status === overTaskData.status) {
-      const columnTasks = tasks.filter((t) => t.status === activeTaskData.status);
-      const oldIndex = columnTasks.findIndex((t) => t.id === active.id);
-      const newIndex = columnTasks.findIndex((t) => t.id === over.id);
-      if (oldIndex !== newIndex) {
-        const reordered = arrayMove(columnTasks, oldIndex, newIndex);
-        const otherTasks = tasks.filter((t) => t.status !== activeTaskData.status);
-        reorderTasks([...otherTasks, ...reordered]);
+    if (!columns.includes(over.id)) {
+      const overTaskData = tasks.find((t) => t.id === over.id);
+      if (overTaskData && activeTaskData.status === overTaskData.status) {
+        const columnTasks = tasks.filter((t) => t.status === activeTaskData.status);
+        const oldIndex = columnTasks.findIndex((t) => t.id === active.id);
+        const newIndex = columnTasks.findIndex((t) => t.id === over.id);
+        if (oldIndex !== newIndex) {
+          const reordered = arrayMove(columnTasks, oldIndex, newIndex);
+          const otherTasks = tasks.filter((t) => t.status !== activeTaskData.status);
+          reorderTasks([...otherTasks, ...reordered]);
+          return;
+        }
       }
+    }
+
+    if (draggedOrigin && draggedOrigin.status !== activeTaskData.status) {
+      reorderTasks(tasks);
     }
   };
 

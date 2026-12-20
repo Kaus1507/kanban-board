@@ -1,16 +1,77 @@
-# React + Vite
+# TaskFlow – Full-Stack Kanban Board
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+A full-stack Kanban task management application built with **React + Vite + Tailwind CSS + `@dnd-kit`** on the frontend and a **Node.js REST API + Netlify Functions + Netlify Blobs** on the backend.
 
-Currently, two official plugins are available:
+- **Frontend Live URL:** https://rococo-marshmallow-437d4c.netlify.app
+- **Backend Live URL:** https://rococo-marshmallow-437d4c.netlify.app/api
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+---
 
-## React Compiler
+## Project Structure
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+```
+kanban-board/
+├── netlify/
+│   └── functions/
+│       └── api.mjs           # Netlify Function (/api & /api/*) backed by @netlify/blobs
+├── public/
+│   └── _redirects            # SPA fallback routing
+├── server/
+│   ├── fileStorage.js        # Local JSON file persistence adapter
+│   ├── index.js              # Standalone Node.js HTTP REST server (:5000)
+│   ├── taskService.js        # Shared validation, seeding & CRUD API router
+│   └── taskService.test.js   # Automated unit & HTTP integration tests
+├── src/
+│   ├── components/           # Board, Column, TaskCard, TaskForm, TaskModal
+│   ├── context/
+│   │   └── TaskContext.jsx   # React state + /api/tasks sync + localStorage cache
+│   ├── App.jsx
+│   ├── index.css
+│   └── main.jsx
+├── netlify.toml
+├── package.json
+└── vite.config.js
+```
 
-## Expanding the Oxlint configuration
+---
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and Oxlint's TypeScript related rules in your project.
+## Backend REST API Endpoints
+
+| Method | Endpoint | Description |
+|---|---|---|
+| `GET` | `/api` | API metadata and available endpoints (`200 OK`) |
+| `GET` | `/api/health` | Health status, active storage adapter, and task count |
+| `GET` | `/api/tasks` | List all tasks (auto-seeds default tasks on first run) |
+| `POST` | `/api/tasks` | Create a new task |
+| `GET` | `/api/tasks/:id` | Fetch a single task by ID |
+| `PUT` / `PATCH` | `/api/tasks/:id` | Update a task's fields or column status |
+| `PUT` / `PATCH` | `/api/tasks/reorder` | Persist reordered/moved task list |
+| `DELETE` | `/api/tasks/:id` | Delete a task by ID |
+
+---
+
+## Local Development
+
+```bash
+npm install
+```
+
+Start the standalone backend API (`http://localhost:5000/api`):
+
+```bash
+npm run server
+```
+
+Start the Vite frontend dev server (`http://localhost:5173`, proxying `/api` to `:5000`):
+
+```bash
+npm run dev
+```
+
+Run backend tests, linter, and production build:
+
+```bash
+npm test
+npm run lint
+npm run build
+```

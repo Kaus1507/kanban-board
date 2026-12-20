@@ -1,9 +1,10 @@
-import { createContext, useContext, useReducer, useEffect } from 'react';
+import { createContext, useContext, useReducer, useEffect, useState } from 'react';
 import { v4 as uuidv4 } from 'uuid';
 
 const TaskContext = createContext();
 
 const STORAGE_KEY = 'kanban-tasks';
+const API_BASE = '/api/tasks';
 
 const COLUMNS = ['To Do', 'In Progress', 'Done'];
 
@@ -63,21 +64,31 @@ function saveTasks(tasks) {
   }
 }
 
+async function apiRequest(url, options = {}) {
+  const response = await fetch(url, {
+    headers: {
+      'Content-Type': 'application/json',
+      ...(options.headers || {}),
+    },
+    ...options,
+  });
+
+  if (!response.ok) {
+    throw new Error(`API request failed (${response.status})`);
+  }
+
+  return response.json();
+}
+
 // Reducer for task actions
 function taskReducer(state, action) {
   switch (action.type) {
+    case 'SET_TASKS': {
+      return action.payload;
+    }
+
     case 'ADD_TASK': {
-      const newTask = {
-        id: uuidv4(),
-        title: action.payload.title,
-        description: action.payload.description || '',
-        status: action.payload.status || 'To Do',
-        priority: action.payload.priority || 'medium',
-        tags: action.payload.tags || [],
-        deadline: action.payload.deadline || '',
-        createdAt: new Date().toISOString(),
-      };
-      return [...state, newTask];
+      return [...state, action.payload];
     }
 
     case 'UPDATE_TASK': {
@@ -111,30 +122,104 @@ function taskReducer(state, action) {
 
 export function TaskProvider({ children }) {
   const [tasks, dispatch] = useReducer(taskReducer, null, loadTasks);
+  const [syncStatus, setSyncStatus] = useState('syncing');
 
   // Persist to localStorage on every change
   useEffect(() => {
     saveTasks(tasks);
   }, [tasks]);
 
+  // Hydrate from backend API on mount
+  useEffect(() => {
+    let active = true;
+
+    apiRequest(API_BASE)
+      .then((data) => {
+        if (!active) return;
+        if (Array.isArray(data?.tasks)) {
+          dispatch({ type: 'SET_TASKS', payload: data.tasks });
+        }
+        setSyncStatus('synced');
+      })
+      .catch((err) => {
+        console.warn('Backend unavailable, using localStorage cache:', err);
+        if (active) setSyncStatus('offline');
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const syncWithServer = (promise) => {
+    setSyncStatus('syncing');
+    promise
+      .then(() => setSyncStatus('synced'))
+      .catch((err) => {
+        console.warn('Failed to sync with backend API:', err);
+        setSyncStatus('offline');
+      });
+  };
+
   const addTask = (taskData) => {
-    dispatch({ type: 'ADD_TASK', payload: taskData });
+    const newTask = {
+      id: uuidv4(),
+      title: taskData.title,
+      description: taskData.description || '',
+      status: taskData.status || 'To Do',
+      priority: taskData.priority || 'medium',
+      tags: taskData.tags || [],
+      deadline: taskData.deadline || '',
+      createdAt: new Date().toISOString(),
+    };
+    dispatch({ type: 'ADD_TASK', payload: newTask });
+    syncWithServer(
+      apiRequest(API_BASE, {
+        method: 'POST',
+        body: JSON.stringify(newTask),
+      })
+    );
   };
 
   const updateTask = (id, updates) => {
     dispatch({ type: 'UPDATE_TASK', payload: { id, updates } });
+    syncWithServer(
+      apiRequest(`${API_BASE}/${encodeURIComponent(id)}`, {
+        method: 'PUT',
+        body: JSON.stringify(updates),
+      })
+    );
   };
 
   const deleteTask = (id) => {
     dispatch({ type: 'DELETE_TASK', payload: { id } });
+    syncWithServer(
+      apiRequest(`${API_BASE}/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+      })
+    );
   };
 
-  const moveTask = (id, status) => {
+  const moveTask = (id, status, { persist = true } = {}) => {
     dispatch({ type: 'MOVE_TASK', payload: { id, status } });
+    if (persist) {
+      syncWithServer(
+        apiRequest(`${API_BASE}/${encodeURIComponent(id)}`, {
+          method: 'PUT',
+          body: JSON.stringify({ status }),
+        })
+      );
+    }
   };
 
   const reorderTasks = (newTasks) => {
     dispatch({ type: 'REORDER_TASKS', payload: newTasks });
+    syncWithServer(
+      apiRequest(`${API_BASE}/reorder`, {
+        method: 'PUT',
+        body: JSON.stringify({ tasks: newTasks }),
+      })
+    );
   };
 
   const getTasksByStatus = (status) => {
@@ -146,6 +231,7 @@ export function TaskProvider({ children }) {
       value={{
         tasks,
         columns: COLUMNS,
+        syncStatus,
         addTask,
         updateTask,
         deleteTask,
